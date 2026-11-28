@@ -38,6 +38,8 @@ Every project installs with one command — `./setup.sh` in its repository — a
 - A Linux server with `systemd`, `git` and Python 3.10+.
 - The agent you want, logged in on that server: [Claude Code](https://claude.com/claude-code) with a Claude subscription, and/or the [Codex CLI](https://developers.openai.com/codex/cli/) with ChatGPT.
 - For a bridge: a bot token from [@BotFather](https://t.me/BotFather).
+
+**Sharing a server with other people?** Both bridges can run each whitelisted person under their own Unix user (own files, limits, disk quota and network rules, only through narrow root helpers). It is optional and off by default; the opt-in installer lives in **[telegram-ai-core](https://github.com/maleon17/telegram-ai-core/tree/main/isolation)**.
 - For ClaudeAsk / CodexAsk: a [Heroku](https://github.com/coddrago/Heroku) userbot. The installer can create one in Docker on the same server; one on another server connects over [Tailscale](https://tailscale.com), which the module installs and logs in by itself — you only open the login link it sends.
 
 ## Better together
