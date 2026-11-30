@@ -22,8 +22,8 @@ Watch work happen live. Steer it mid-turn. Resume sessions later. Move files bot
 
 | | **Bot chat (bridge)** | **In your own chats (userbot)** |
 |---|---|---|
-| **Claude Code** | **[Claude Telegram Bridge](https://github.com/maleon17/claude-telegram-bridge)**<br>Persistent sessions, live tool progress, permission modes with approve/deny, isolated accounts, files and voice. | **[ClaudeAsk](https://github.com/maleon17/claude-ask)**<br>`.ask` in any chat, a resumable session per chat, real Telegram actions, triggers. |
-| **OpenAI Codex** | **[Codex Telegram Bridge](https://github.com/maleon17/codex-telegram-bridge)**<br>Persistent App Server threads, mid-turn steering, sandbox and model control, isolated accounts, files. | **[CodexAsk](https://github.com/maleon17/codex-ask)**<br>`.xask` in any chat, persistent Codex threads, real Telegram actions, triggers. |
+| **Claude Code** | **[Claude Telegram Bridge](https://github.com/maleon17/claude-telegram-bridge)**<br>Persistent sessions, live tool progress, permission modes with approve/deny, separate agent accounts, files and voice. | **[ClaudeAsk](https://github.com/maleon17/claude-ask)**<br>`.ask` in any chat, a resumable session per chat, real Telegram actions, triggers. |
+| **OpenAI Codex** | **[Codex Telegram Bridge](https://github.com/maleon17/codex-telegram-bridge)**<br>Persistent App Server threads, mid-turn steering, sandbox and model control, separate agent accounts, files. | **[CodexAsk](https://github.com/maleon17/codex-ask)**<br>`.xask` in any chat, persistent Codex threads, real Telegram actions, triggers. |
 
 ## Which one should I install?
 
