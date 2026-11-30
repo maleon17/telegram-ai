@@ -10,6 +10,8 @@ Watch work happen live. Steer it mid-turn. Resume sessions later. Move files bot
 
 [Claude Bridge](https://github.com/maleon17/claude-telegram-bridge) · [Codex Bridge](https://github.com/maleon17/codex-telegram-bridge) · [ClaudeAsk](https://github.com/maleon17/claude-ask) · [CodexAsk](https://github.com/maleon17/codex-ask) · [Core](https://github.com/maleon17/telegram-ai-core)
 
+**News and how it works:** [Telegram channel @tgai_buildlog](https://t.me/tgai_buildlog) (in Russian)
+
 </div>
 
 ---
