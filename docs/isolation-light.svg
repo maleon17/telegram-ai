@@ -1,0 +1,74 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 490" width="960" height="490" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif">
+  <title>Telegram AI tenant isolation: who runs as which user</title>
+  <style>
+    .band   { fill: #e0f2fe; stroke: #7dd3fc; }
+    .box    { fill: #eef2ff; stroke: #6366f1; }
+    .user   { fill: #ecfdf5; stroke: #10b981; }
+    .core   { fill: #fef3c7; stroke: #d97706; }
+    .agent  { fill: #f5f3ff; stroke: #8b5cf6; }
+    .t      { fill: #1f2937; font-size: 15px; }
+    .tb     { fill: #1f2937; font-size: 15px; font-weight: 600; }
+    .cap    { fill: #0369a1; font-size: 13px; font-weight: 600; letter-spacing: .04em; }
+    .lbl    { fill: #4b5563; font-size: 12.5px; }
+    .pill   { fill: #ffffff; }
+    .line   { stroke: #374151; stroke-width: 1.6; fill: none; }
+    .dash   { stroke: #6b7280; stroke-width: 1.6; fill: none; stroke-dasharray: 5 4; }
+    .ah     { fill: #374151; }
+    .ahd    { fill: #6b7280; }
+    </style>
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path class="ah" d="M0,0 L10,5 L0,10 z"/>
+    </marker>
+  </defs>
+
+  <!-- Service accounts -->
+  <rect class="band" x="20" y="16" width="920" height="132" rx="14"/>
+  <text class="cap" x="38" y="38">SERVICE ACCOUNTS</text>
+  <rect class="box" x="40" y="56" width="240" height="76" rx="9"/>
+  <text class="tb" x="160" y="88" text-anchor="middle">Telegram bridges</text>
+  <text class="t" x="160" y="110" text-anchor="middle">Claude · Codex · bridge user</text>
+  <rect class="core" x="360" y="56" width="240" height="76" rx="9"/>
+  <text class="tb" x="480" y="88" text-anchor="middle">Root helpers</text>
+  <text class="t" x="480" y="110" text-anchor="middle">tenant-run · tenant-provision</text>
+  <rect class="user" x="680" y="56" width="240" height="76" rx="9"/>
+  <text class="tb" x="800" y="88" text-anchor="middle">Relay</text>
+  <text class="t" x="800" y="110" text-anchor="middle">own service user, no sudo</text>
+  <path class="line" d="M280,94 H358" marker-end="url(#a)"/>
+  <text class="lbl" x="319" y="86" text-anchor="middle">sudo</text>
+
+  <!-- Shared directories -->
+  <rect class="band" x="20" y="172" width="920" height="94" rx="14"/>
+  <text class="cap" x="38" y="192">SHARED DIRECTORIES · group telegram-relay, mode 2770</text>
+  <rect class="box" x="40" y="206" width="420" height="44" rx="9"/>
+  <text class="tb" x="250" y="224" text-anchor="middle">Delegation directory</text>
+  <text class="lbl" x="250" y="241" text-anchor="middle">relay/_bridge/{claude,codex}: queue · result · final</text>
+  <rect class="box" x="500" y="206" width="420" height="44" rx="9"/>
+  <text class="tb" x="710" y="224" text-anchor="middle">Per-instance queues</text>
+  <text class="lbl" x="710" y="241" text-anchor="middle">relay/&lt;instance&gt;/: ask_queue · ask_result · personas</text>
+  <path class="line" d="M160,132 V204" marker-end="url(#a)"/>
+  <path class="line" d="M800,132 V204" marker-end="url(#a)"/>
+  <path class="line" d="M700,132 V160 H440 V204" marker-end="url(#a)"/>
+
+  <!-- Tenants -->
+  <rect class="band" x="20" y="296" width="920" height="150" rx="14"/>
+  <text class="cap" x="38" y="318">TENANTS · one Unix user per person</text>
+  <rect class="agent" x="40" y="332" width="270" height="96" rx="9"/>
+  <text class="tb" x="175" y="360" text-anchor="middle">Person</text>
+  <text class="t" x="175" y="382" text-anchor="middle">agent + userbot worker</text>
+  <text class="lbl" x="175" y="404" text-anchor="middle">own home · limits · disk quota</text>
+  <rect class="agent" x="345" y="332" width="270" height="96" rx="9"/>
+  <text class="tb" x="480" y="360" text-anchor="middle">Person</text>
+  <text class="t" x="480" y="382" text-anchor="middle">agent + userbot worker</text>
+  <text class="lbl" x="480" y="404" text-anchor="middle">own home · limits · disk quota</text>
+  <rect class="agent" x="650" y="332" width="270" height="96" rx="9"/>
+  <text class="tb" x="785" y="360" text-anchor="middle">Administrator</text>
+  <text class="t" x="785" y="382" text-anchor="middle">same, plus sudo for the server</text>
+  <text class="lbl" x="785" y="404" text-anchor="middle">own home · limits · disk quota</text>
+  <path class="line" d="M480,132 V294" marker-end="url(#a)"/>
+  <text class="lbl" x="488" y="284">starts agents as the tenant</text>
+  <path class="line" d="M710,250 V294" marker-end="url(#a)"/>
+  <text class="lbl" x="718" y="284">workers see only their instance</text>
+
+  <text class="lbl" x="480" y="474" text-anchor="middle">Optional, off by default. Installed with the isolation installer of telegram-ai-core.</text>
+</svg>

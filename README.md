@@ -42,6 +42,11 @@ Every project installs with one command — `./setup.sh` in its repository — a
 - For a bridge: a bot token from [@BotFather](https://t.me/BotFather).
 
 **Sharing a server with other people?** Both bridges can run each whitelisted person under their own Unix user (own files, limits, disk quota and network rules, only through narrow root helpers). It is optional and off by default; the opt-in installer lives in **[telegram-ai-core](https://github.com/maleon17/telegram-ai-core/tree/main/isolation)**.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/isolation-dark.svg">
+  <img alt="With isolation on, the bridges, the relay and a few root helpers run as service accounts. They talk through two shared directories with group access: a delegation directory and per-instance queues. Every person, and the administrator, gets their own Unix user with their own agent, userbot worker, home, limits and disk quota; the relay has no sudo and each worker sees only its own instance." src="docs/isolation-light.svg" width="860">
+</picture>
 - For ClaudeAsk / CodexAsk: a [Heroku](https://github.com/coddrago/Heroku) userbot. The installer can create one in Docker on the same server; one on another server connects over [Tailscale](https://tailscale.com), which the module installs and logs in by itself — you only open the login link it sends.
 
 ## Better together
