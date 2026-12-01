@@ -35,6 +35,8 @@ Watch work happen live. Steer it mid-turn. Resume sessions later. Move files bot
 
 Every project installs with one command — `./setup.sh` in its repository — and works on its own. The userbots fetch **[telegram-ai-core](https://github.com/maleon17/telegram-ai-core)**, their shared engine, by themselves. The install guides clone into hidden folders in your home directory (for example `~/.claude-ask`) to keep it tidy; each installer records where it lives in a shared registry, so the parts find each other wherever they are.
 
+Bridge clean-install check: [Docker harness](tests/clean-install/).
+
 ## What you need
 
 - A Linux server with `systemd`, `git` and Python 3.10+.
