@@ -2,24 +2,32 @@
 set -euo pipefail
 
 host_main() {
-    if [[ $# -gt 2 ]]; then
-        echo "Usage: $0 [claude-bridge-directory] [codex-bridge-directory]" >&2
+    if [[ $# -gt 5 ]]; then
+        echo "Usage: $0 [claude-bridge-directory] [codex-bridge-directory] [claude-ask-directory] [codex-ask-directory] [telegram-ai-core-directory]" >&2
         exit 2
     fi
-    local script_dir hub_dir sibling_dir claude_dir codex_dir
+    local script_dir hub_dir sibling_dir claude_dir codex_dir claude_ask_dir codex_ask_dir core_dir
     script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
     hub_dir="$(cd "$script_dir/../.." && pwd -P)"
     sibling_dir="$(dirname "$hub_dir")"
     claude_dir="$(cd "${1:-$sibling_dir/claude-telegram-bridge}" && pwd -P)"
     codex_dir="$(cd "${2:-$sibling_dir/codex-telegram-bot}" && pwd -P)"
-    [[ -f "$claude_dir/setup.sh" && -f "$codex_dir/setup.sh" ]] || {
-        echo "Both source directories must contain setup.sh" >&2
+    claude_ask_dir="$(cd "${3:-$sibling_dir/claude-jarvis}" && pwd -P)"
+    codex_ask_dir="$(cd "${4:-$sibling_dir/codex-jarvis}" && pwd -P)"
+    core_dir="$(cd "${5:-$sibling_dir/telegram-ai-core}" && pwd -P)"
+    [[ -f "$claude_dir/setup.sh" && -f "$codex_dir/setup.sh" \
+        && -f "$claude_ask_dir/setup.sh" && -f "$codex_ask_dir/setup.sh" \
+        && -f "$core_dir/install_relay.sh" && -f "$core_dir/telegram_actions_mcp.py" ]] || {
+        echo "Bridge and worker directories must contain setup.sh; core must contain install_relay.sh and telegram_actions_mcp.py" >&2
         exit 2
     }
     docker build -t tgai-clean-install -f "$script_dir/Dockerfile" "$script_dir"
     docker run --rm --add-host api.telegram.org:127.0.0.1 \
         -v "$claude_dir:/src/claude:ro" \
         -v "$codex_dir:/src/codex:ro" \
+        -v "$claude_ask_dir:/src/claude-ask:ro" \
+        -v "$codex_ask_dir:/src/codex-ask:ro" \
+        -v "$core_dir:/src/core:ro" \
         tgai-clean-install container
 }
 
@@ -65,8 +73,9 @@ PY
         sleep 0.1
     done
     [[ $ready -eq 1 ]] || { echo "Fake Telegram HTTPS server did not start" >&2; exit 1; }
+    install -m 0666 /dev/null /tmp/systemctl.log
     local name
-    for name in claude codex; do
+    for name in claude codex claude-ask codex-ask core; do
         git -c "safe.directory=/src/$name" -C "/src/$name" ls-files -z --cached > "/var/tmp/files-$name.list"
         chmod 0644 "/var/tmp/files-$name.list"
         prepare_pristine "/src/$name" "/var/tmp/pristine/$name" "/var/tmp/files-$name.list"
@@ -210,6 +219,143 @@ check_isolation() {
         && grep -Fxq 'BRIDGE_ISOLATION=on' "$path"
 }
 
+check_worker_registry() {
+    local config_dir=$1 component=$2 checkout=$3 unit=$4
+    python3 - "$config_dir/registry.json" "$component" "$checkout" "$unit" <<'PY'
+import json
+import sys
+
+with open(sys.argv[1], encoding="utf-8") as handle:
+    entry = json.load(handle)["components"][sys.argv[2]]
+assert entry["path"] == sys.argv[3]
+assert entry["unit"] == sys.argv[4]
+assert entry["instances"] == "testbot"
+PY
+}
+
+check_worker_token() {
+    local config_dir=$1 token_env=$2
+    [[ $(stat -c %a "$config_dir/relay-tokens.json") == 600 \
+        && $(stat -c %a "$token_env") == 600 ]] || return 1
+    python3 - "$config_dir/relay-tokens.json" "$token_env" <<'PY'
+import hashlib
+import json
+import sys
+
+with open(sys.argv[1], encoding="utf-8") as handle:
+    raw = handle.read()
+    hashes = json.loads(raw)
+with open(sys.argv[2], encoding="utf-8") as handle:
+    values = [line.removeprefix("JARVIS_RELAY_TOKENS_JSON=") for line in handle
+              if line.startswith("JARVIS_RELAY_TOKENS_JSON=")]
+assert len(values) == 1
+tokens = json.loads(values[0])
+assert list(tokens) == ["testbot"]
+token = tokens["testbot"]
+assert isinstance(token, str) and token
+assert hashes == {hashlib.sha256(token.encode()).hexdigest(): "testbot"}
+assert token not in raw
+PY
+}
+
+check_worker_unit() {
+    local checkout=$1 config_dir=$2 worker_unit=$3 relay_unit=$4 token_env=$5
+    local worker_file="/etc/systemd/system/$worker_unit"
+    local relay_file="/etc/systemd/system/$relay_unit"
+    [[ -f "$worker_file" && -f "$relay_file" ]] \
+        && grep -Fxq 'User=installer' "$worker_file" \
+        && grep -Fxq "WorkingDirectory=$checkout" "$worker_file" \
+        && grep -Fxq "EnvironmentFile=-$checkout/jarvis.env" "$worker_file" \
+        && grep -Fxq "EnvironmentFile=-$token_env" "$worker_file" \
+        && grep -Fxq 'User=installer' "$relay_file" \
+        && grep -Fxq "Environment=TELEGRAM_AI_CONFIG_DIR=$config_dir" "$relay_file"
+}
+
+check_worker_systemctl() {
+    local worker_unit=$1 relay_unit=$2 log=/tmp/systemctl.log
+    [[ -f "$log" ]] \
+        && grep -Fxq "enable $relay_unit" "$log" \
+        && grep -Fxq "start $relay_unit" "$log" \
+        && grep -Fxq "enable --now $worker_unit" "$log" \
+        && [[ $(grep -Fxc 'daemon-reload' "$log") -ge 2 ]]
+}
+
+check_worker_repeat() {
+    local env_file=$1 config_dir=$2 token_env=$3 snapshot=$4
+    check_repeat "$env_file" \
+        && cmp -s "$config_dir/relay-tokens.json" "$snapshot/relay-tokens.json" \
+        && cmp -s "$token_env" "$snapshot/worker-token.env"
+}
+
+run_worker_setup() {
+    local checkout=$1 core=$2 name=$3 phase=$4 config_dir=$5 state_dir=$6 relay_unit=$7 worker_unit=$8 auth_file=$9
+    local -a instance_env=()
+    if [[ $phase == initial ]]; then
+        instance_env=(JARVIS_INSTANCE_ID=testbot)
+    else
+        instance_env=(-u JARVIS_INSTANCE_ID)
+    fi
+    (
+        cd "$checkout"
+        env "${instance_env[@]}" \
+            TELEGRAM_AI_CORE_DIR="$core" \
+            TELEGRAM_AI_CONFIG_DIR="$config_dir" JARVIS_STATE_DIR="$state_dir" \
+            JARVIS_RELAY_QUEUE_SERVICE="$relay_unit" \
+            JARVIS_OWNER_NAME='Test Owner' JARVIS_OWNER_TG_ID=1 \
+            JARVIS_INSTANCE_OWNER_TG_ID=1 JARVIS_NOMATS_CHAT_IDS=1 \
+            JARVIS_PERSONA_DIR="$checkout/personas" \
+            CLAUDE_JARVIS_WATCHER_SERVICE="$worker_unit" \
+            CODEX_JARVIS_SERVICE="${worker_unit%.service}" \
+            CODEX_JARVIS_CWD="$checkout/workspace" \
+            CODEX_JARVIS_HOME_DIR="$checkout/codex_home" \
+            CODEX_JARVIS_AUTH_FILE="$auth_file" \
+            ./setup.sh </dev/null
+    ) > "$work/$name-$phase.log" 2>&1
+}
+
+run_worker() {
+    local name=$1 token_name=$2
+    local checkout="$work/$name" core="$work/$name-core"
+    local config_dir="$work/$name-config" state_dir="$work/$name-state"
+    local worker_unit="clean-$name-worker.service" relay_unit="clean-$name-relay.service"
+    local token_env="$config_dir/relay-token-$token_name.env"
+    local snapshot="$work/$name-snapshot" auth_file="$work/$name-auth.json"
+    if ! copy_checkout "/var/tmp/pristine/$name" "$checkout" \
+        || ! copy_checkout /var/tmp/pristine/core "$core"; then
+        record FAIL "$name: copy source checkouts"
+        return
+    fi
+    printf '{}\n' > "$auth_file"
+    chmod 600 "$auth_file"
+    : > /tmp/systemctl.log
+    if run_worker_setup "$checkout" "$core" "$name" initial "$config_dir" "$state_dir" "$relay_unit" "$worker_unit" "$auth_file"; then
+        record OK "$name: initial setup"
+        report_check "$name: registry entry" check_worker_registry "$config_dir" "$name" "$checkout" "$worker_unit"
+        report_check "$name: token hash and private worker file" check_worker_token "$config_dir" "$token_env"
+        report_check "$name: private jarvis.env" test -f "$checkout/jarvis.env"
+        report_check "$name: jarvis.env mode" test "$(stat -c %a "$checkout/jarvis.env" 2>/dev/null || true)" = 600
+        report_check "$name: installed units" check_worker_unit "$checkout" "$config_dir" "$worker_unit" "$relay_unit" "$token_env"
+        report_check "$name: systemctl shim calls" check_worker_systemctl "$worker_unit" "$relay_unit"
+        mkdir -p "$snapshot"
+        if [[ -f "$config_dir/relay-tokens.json" ]]; then
+            cp "$config_dir/relay-tokens.json" "$snapshot/relay-tokens.json"
+        fi
+        if [[ -f "$token_env" ]]; then
+            cp "$token_env" "$snapshot/worker-token.env"
+        fi
+        printf '%s\n' 'UNRELATED_KEY=keep-me' >> "$checkout/jarvis.env"
+        if run_worker_setup "$checkout" "$core" "$name" repeat "$config_dir" "$state_dir" "$relay_unit" "$worker_unit" "$auth_file"; then
+            report_check "$name: repeat preserves env and token" check_worker_repeat "$checkout/jarvis.env" "$config_dir" "$token_env" "$snapshot"
+        else
+            record FAIL "$name: repeat setup"
+            show_failure "$work/$name-repeat.log"
+        fi
+    else
+        record FAIL "$name: initial setup"
+        show_failure "$work/$name-initial.log"
+    fi
+}
+
 run_bridge() {
     local name=$1 source=$2 env_name=$3 service=$4
     local checkout="$work/$name-base" isolated="$work/$name-isolation"
@@ -253,12 +399,14 @@ run_bridge() {
 
 scenario_main() {
     [[ $(id -un) == installer ]] || { echo "Scenario must run as installer" >&2; exit 2; }
-    work="$(mktemp -d)"
+    work="$(mktemp -d "$HOME/clean-install.XXXXXX")"
     trap 'rm -rf "$work"' EXIT
     failures=0
     printf '%-7s %s\n' RESULT CHECK
     run_bridge claude /src/claude bridge.env clean-claude
     run_bridge codex /src/codex .env clean-codex
+    run_worker claude-ask claude
+    run_worker codex-ask codex
     printf 'Failures: %s\n' "$failures"
     [[ $failures -eq 0 ]]
 }

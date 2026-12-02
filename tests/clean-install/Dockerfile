@@ -18,7 +18,7 @@ RUN apt-get update \
         -out /etc/fake-telegram/cert.pem >/dev/null 2>&1 \
     && chmod 0644 /etc/fake-telegram/cert.pem \
     && chmod 0600 /etc/fake-telegram/key.pem \
-    && printf '%s\n' '#!/bin/sh' 'printf "%s\n" "$*" >> /tmp/systemctl.log' 'exit 0' > /shims/systemctl \
+    && printf '%s\n' '#!/bin/sh' 'printf "%s\n" "$*" >> /tmp/systemctl.log' '[ "${1:-}" = is-active ] && exit 1' 'exit 0' > /shims/systemctl \
     && printf '%s\n' '#!/bin/sh' '[ "${1:-}" = "--version" ] && echo 0.0.0-test' 'exit 0' > /shims/claude \
     && printf '%s\n' '#!/bin/sh' '[ "${1:-}" = "--version" ] && echo 0.0.0-test' 'exit 0' > /shims/codex \
     && printf '%s\n' '#!/bin/sh' 'exit 0' > /shims/visudo \
