@@ -4,6 +4,20 @@ This harness checks the current local checkouts of the Claude and Codex bridges,
 
 The container uses a fake HTTPS Telegram API, CLI and `systemctl` shims, and stub tenant helpers. The Ask installers use separate writable copies of telegram-ai-core and install the relay's Python dependencies from PyPI, so the container needs ordinary network access. It does not test real systemd services, real tenants or tenant watcher installers, a real Telegram bot, the isolation installer, or agent authentication.
 
+## Autonomy and coexistence matrix
+
+After the existing checks, the harness runs four standalone scenarios (one for each bridge or Ask worker) and three shared-home scenarios. Each standalone scenario has its own `HOME`, `TELEGRAM_AI_CONFIG_DIR`, `JARVIS_STATE_DIR`, fresh checkout, core checkout for an Ask worker, and cleared `systemctl` shim log. It verifies the install, registry contents, absence of other product paths and unit calls, and a repeat install. The core checkout is supplied as the worker's dependency; this matrix does not exercise a remote `git clone`.
+
+Shared scenarios install in these orders:
+
+| Scenario | Order |
+| --- | --- |
+| A | Claude bridge → Codex bridge → ClaudeAsk → CodexAsk |
+| B | CodexAsk → ClaudeAsk → Codex bridge → Claude bridge |
+| C | A, then the same four installers again |
+
+Each shared scenario uses one home, one registry, one core checkout, and separate instance IDs for the two workers. A foreign registry entry and directory marker are seeded before installation. After every step the harness checks registry entries, core and virtualenv identity, relay token hashes and private token files, unrelated environment keys and mode 600, unit contents, and the new `systemctl` shim calls. It fails if a later install changes another product's artifacts, mints a second token for an existing instance, recreates core, removes foreign data, or stops/restarts/disables/masks a foreign unit. The shim tracks active units in matrix scenarios so a subsequent worker install sees the running relay. The original scenarios keep their existing shim behavior. Every failure appears in the OK/FAIL table and makes the container exit nonzero.
+
 From the hub repository:
 
 ```sh

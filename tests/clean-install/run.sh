@@ -128,7 +128,7 @@ run_setup() {
             SSL_CERT_FILE=/etc/fake-telegram/cert.pem \
             ASSUME_YES=1 BOT_TOKEN=000000:test OWNER_ID=1 \
             SERVICE_NAME="$service" LOCAL_BOT_API_SETUP=n INSTALL_VOICE=n \
-            CODEX_CWD=/home/installer ENABLE_ISOLATION="$isolation" \
+            CODEX_CWD="${MATRIX_HOME:-/home/installer}" ENABLE_ISOLATION="$isolation" \
             TENANT_HELPER_DIR="$helpers" \
             ./setup.sh "$@"
     ) > "$work/$name-$phase.log" 2>&1
@@ -291,7 +291,7 @@ run_worker_setup() {
     local checkout=$1 core=$2 name=$3 phase=$4 config_dir=$5 state_dir=$6 relay_unit=$7 worker_unit=$8 auth_file=$9
     local -a instance_env=()
     if [[ $phase == initial ]]; then
-        instance_env=(JARVIS_INSTANCE_ID=testbot)
+        instance_env=(JARVIS_INSTANCE_ID="${MATRIX_INSTANCE_ID:-testbot}")
     else
         instance_env=(-u JARVIS_INSTANCE_ID)
     fi
@@ -397,6 +397,91 @@ run_bridge() {
     fi
 }
 
+matrix_product() {
+    local scenario=$1 name=$2 phase=$3 base=$4 home=$5
+    local checkout="$base/products/$name" core="$base/core"
+    local config_dir="$home/.config/telegram-ai" state_dir="$home/.local/state/telegram-ai"
+    local service="matrix-$scenario-$name" relay="matrix-$scenario-relay.service"
+    local auth_file="$home/codex-auth.json" instance="${name//-/_}"
+    local -a repeat_args=()
+    if [[ $name == claude || $name == codex ]]; then
+        [[ $name == codex && $phase == repeat ]] && repeat_args=(--reinstall)
+        MATRIX_HOME="$home" HOME="$home" TELEGRAM_AI_CONFIG_DIR="$config_dir" \
+            JARVIS_STATE_DIR="$state_dir" run_setup "$checkout" "matrix-$scenario-$name" \
+            "$phase" "$service" n "$base/no-helpers" "${repeat_args[@]}"
+    else
+        MATRIX_INSTANCE_ID="$instance" HOME="$home" \
+            run_worker_setup "$checkout" "$core" "matrix-$scenario-$name" \
+            "$phase" "$config_dir" "$state_dir" "$relay" "$service.service" "$auth_file"
+    fi
+}
+
+matrix_scenario() {
+    local scenario=$1
+    shift
+    local base="$work/matrix-$scenario" home="$work/matrix-$scenario/home"
+    local name phase step=0 log
+    mkdir -p "$base/products" "$home"
+    : > /tmp/systemctl.log
+    : > /tmp/systemctl-matrix
+    rm -rf /tmp/systemctl-active
+    mkdir -p /tmp/systemctl-active
+    printf '{}\n' > "$home/codex-auth.json"
+    chmod 600 "$home/codex-auth.json"
+    for name in "$@"; do
+        if [[ ! -d "$base/products/$name" ]]; then
+            if ! copy_checkout "/var/tmp/pristine/$name" "$base/products/$name"; then
+                record FAIL "matrix $scenario: copy $name"
+                continue
+            fi
+        fi
+    done
+    if [[ " $* " == *"-ask "* ]]; then
+        if ! copy_checkout /var/tmp/pristine/core "$base/core"; then
+            record FAIL "matrix $scenario: copy core"
+            return
+        fi
+    fi
+    if [[ $scenario != solo-* ]]; then
+        if ! python3 "$matrix_checker" seed "$base"; then
+            record FAIL "matrix $scenario: foreign marker"
+            return
+        fi
+    fi
+    for name in "$@"; do
+        step=$((step + 1))
+        phase=initial
+        [[ -f "$base/products/$name/bridge.env" || -f "$base/products/$name/.env" \
+            || -f "$base/products/$name/jarvis.env" ]] && phase=repeat
+        if matrix_product "$scenario" "$name" "$phase" "$base" "$home"; then
+            record OK "matrix $scenario step $step: $name $phase setup"
+        else
+            record FAIL "matrix $scenario step $step: $name $phase setup"
+            show_failure "$work/matrix-$scenario-$name-$phase.log"
+        fi
+        log="$work/matrix-$scenario-$name-$phase.check.log"
+        if python3 "$matrix_checker" verify "$base" "$scenario" "$name" "$phase" \
+                "$work/matrix-$scenario-$name-$phase.log" > "$log" 2>&1; then
+            record OK "matrix $scenario step $step: artifacts and coexistence"
+        else
+            record FAIL "matrix $scenario step $step: artifacts and coexistence"
+            show_failure "$log"
+        fi
+    done
+    rm -f /tmp/systemctl-matrix
+}
+
+run_matrix() {
+    matrix_checker="/usr/local/bin/clean-install-matrix-check"
+    matrix_scenario solo-claude claude claude
+    matrix_scenario solo-codex codex codex
+    matrix_scenario solo-claude-ask claude-ask claude-ask
+    matrix_scenario solo-codex-ask codex-ask codex-ask
+    matrix_scenario A claude codex claude-ask codex-ask
+    matrix_scenario B codex-ask claude-ask codex claude
+    matrix_scenario C claude codex claude-ask codex-ask claude codex claude-ask codex-ask
+}
+
 scenario_main() {
     [[ $(id -un) == installer ]] || { echo "Scenario must run as installer" >&2; exit 2; }
     work="$(mktemp -d "$HOME/clean-install.XXXXXX")"
@@ -407,6 +492,7 @@ scenario_main() {
     run_bridge codex /src/codex .env clean-codex
     run_worker claude-ask claude
     run_worker codex-ask codex
+    run_matrix
     printf 'Failures: %s\n' "$failures"
     [[ $failures -eq 0 ]]
 }
